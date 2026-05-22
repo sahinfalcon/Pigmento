@@ -48,3 +48,17 @@ public struct EraseStrokes: Command {
         state.strokes = rebuilt
     }
 }
+
+public struct Clear: Command {
+    public let removed: [Stroke]
+
+    public init(removed: [Stroke]) { self.removed = removed }
+
+    public func apply(to state: inout DocumentState) {
+        state.strokes.removeAll()
+    }
+
+    public func revert(from state: inout DocumentState) {
+        state.strokes = removed
+    }
+}
