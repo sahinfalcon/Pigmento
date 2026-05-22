@@ -46,6 +46,7 @@ public enum PigmentFormat {
         case unsupportedVersion(UInt32)
         case unknownCommandTag(UInt8)
         case corruptUndoSection
+        case invalidSample
     }
 
     public static func encode(_ archive: PigmentArchive) throws -> Data {
@@ -166,8 +167,8 @@ public enum PigmentFormat {
             let y: Float = try cursor.readLE()
             let t: Float = try cursor.readLE()
             let v: Float = try cursor.readLE()
-            guard !x.isNaN, !y.isNaN, !t.isNaN, !v.isNaN else {
-                throw DecodeError.truncated
+            guard x.isFinite, y.isFinite, t.isFinite, v.isFinite else {
+                throw DecodeError.invalidSample
             }
             samples.append(StrokeSample(x: x, y: y, t: t, v: v))
         }
