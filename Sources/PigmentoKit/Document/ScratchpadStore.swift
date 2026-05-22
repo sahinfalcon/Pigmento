@@ -43,6 +43,6 @@ public final class ScratchpadStore {
     private func archiveCorrupt(url: URL) throws {
         let timestamp = Int(Date().timeIntervalSince1970)
         let corruptURL = directory.appendingPathComponent("\(filename).corrupt-\(timestamp)")
-        _ = try FileManager.default.replaceItemAt(corruptURL, withItemAt: url)
+        try FileManager.default.moveItem(at: url, to: corruptURL)
     }
 }
