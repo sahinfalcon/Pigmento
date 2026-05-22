@@ -83,15 +83,44 @@ public enum PerfectFreehand {
     }
 
     private static func perpendicularNormal(at i: Int, samples: [StrokeSample]) -> SIMD2<Double> {
-        let prevIdx = max(i - 1, 0)
-        let nextIdx = min(i + 1, samples.count - 1)
-        let p0 = samples[prevIdx]
-        let p1 = samples[nextIdx]
-        let tx = Double(p1.x - p0.x)
-        let ty = Double(p1.y - p0.y)
-        let length = (tx * tx + ty * ty).squareRoot()
-        guard length > 0 else { return SIMD2(x: 0, y: 1) }
-        return SIMD2(x: -ty / length, y: tx / length)
+        let n = samples.count
+        if n <= 1 { return SIMD2(x: 0, y: 1) }
+
+        func unitSegmentNormal(from: Int, to: Int) -> SIMD2<Double>? {
+            let tx = Double(samples[to].x - samples[from].x)
+            let ty = Double(samples[to].y - samples[from].y)
+            let length = (tx * tx + ty * ty).squareRoot()
+            guard length > 0 else { return nil }
+            return SIMD2(x: -ty / length, y: tx / length)
+        }
+
+        if i == 0 {
+            return unitSegmentNormal(from: 0, to: 1) ?? SIMD2(x: 0, y: 1)
+        }
+        if i == n - 1 {
+            return unitSegmentNormal(from: n - 2, to: n - 1) ?? SIMD2(x: 0, y: 1)
+        }
+
+        let nIn  = unitSegmentNormal(from: i - 1, to: i)
+        let nOut = unitSegmentNormal(from: i, to: i + 1)
+
+        guard let nIn, let nOut else {
+            return nIn ?? nOut ?? SIMD2(x: 0, y: 1)
+        }
+
+        let bisector = nIn + nOut
+        let bisectorLen = (bisector.x * bisector.x + bisector.y * bisector.y).squareRoot()
+        if bisectorLen < 1e-6 {
+            // Near-hairpin: segments are anti-parallel. Bisector vanishes. Use nIn.
+            return nIn
+        }
+        let unitBisector = bisector / bisectorLen
+        // Miter factor: how far to extend along bisector to reach the outer offset edge.
+        // dot(nIn, unitBisector) = cos(half_angle); miter = 1 / cos(half_angle).
+        let cosHalfAngle = nIn.x * unitBisector.x + nIn.y * unitBisector.y
+        let miterFactor = cosHalfAngle > 0.001 ? 1.0 / cosHalfAngle : 1.0
+        let miterLimit = 2.0
+        return unitBisector * min(miterFactor, miterLimit)
     }
 
     private static func dot(at sample: StrokeSample, options: Options) -> [SIMD2<Double>] {

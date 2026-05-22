@@ -82,6 +82,26 @@ import Testing
     #expect(right.allSatisfy { $0.y < 0 })
 }
 
+@Test func outlineHandlesHairpinWithoutDivergingTooFar() {
+    // A hairpin: out 50 units, sharp turn, come back nearly to origin.
+    let samples: [StrokeSample] = [
+        .init(x: 0,    y: 0,   t: 0,    v: 0),
+        .init(x: 50,   y: 0,   t: 0.05, v: 0),
+        .init(x: 0,    y: 0.5, t: 0.10, v: 0),
+    ]
+    let opts = PerfectFreehand.Options(size: 10, thinning: 0, smoothing: 0, streamline: 0, taperStart: 0, taperEnd: 0)
+    let polygon = PerfectFreehand.outline(samples: samples, options: opts).polygon
+    // No outline point should exceed miterLimit (2.0) × radius (10) past the centerline extents.
+    // Centerline extends roughly from (0, 0) to (50, 0.5). Polygon vertices should be within
+    // ~(−20..70) × (−20..20). All finite, no NaN.
+    for p in polygon {
+        #expect(p.x.isFinite)
+        #expect(p.y.isFinite)
+        #expect(p.x > -25 && p.x < 75)
+        #expect(p.y > -25 && p.y < 25)
+    }
+}
+
 private func spanY(_ points: [SIMD2<Double>]) -> Double {
     let ys = points.map(\.y)
     return (ys.max() ?? 0) - (ys.min() ?? 0)
