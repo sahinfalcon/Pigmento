@@ -94,7 +94,6 @@ public enum PigmentFormat {
         let cz: Double = try cursor.readLE()
 
         var strokes: [Stroke] = []
-        strokes.reserveCapacity(Int(strokeCount))
         for _ in 0..<strokeCount {
             strokes.append(try readStroke(&cursor))
         }
@@ -102,7 +101,6 @@ public enum PigmentFormat {
         var commands: [ArchivedCommand] = []
         do {
             let cmdCount: UInt32 = try cursor.readLE()
-            commands.reserveCapacity(Int(cmdCount))
             for _ in 0..<cmdCount {
                 commands.append(try readCommand(&cursor))
             }
@@ -132,7 +130,6 @@ public enum PigmentFormat {
         let cz: Double = try cursor.readLE()
 
         var strokes: [Stroke] = []
-        strokes.reserveCapacity(Int(strokeCount))
         for _ in 0..<strokeCount {
             strokes.append(try readStroke(&cursor))
         }
@@ -164,7 +161,6 @@ public enum PigmentFormat {
         _ = try cursor.readLE() as UInt16
         let count: UInt32 = try cursor.readLE()
         var samples: [StrokeSample] = []
-        samples.reserveCapacity(Int(count))
         for _ in 0..<count {
             let x: Float = try cursor.readLE()
             let y: Float = try cursor.readLE()
