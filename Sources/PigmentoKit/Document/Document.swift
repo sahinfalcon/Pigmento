@@ -25,7 +25,11 @@ public final class Document {
     public var canUndo: Bool { undoStack.canUndo }
     public var canRedo: Bool { undoStack.canRedo }
 
-    public func nextStrokeID() -> StrokeID { state.nextID }
+    public func allocateStrokeID() -> StrokeID {
+        let id = state.nextID
+        state.nextID += 1
+        return id
+    }
 
     public func addStroke(_ stroke: Stroke) {
         let cmd = AddStroke(stroke: stroke)

@@ -44,10 +44,18 @@ import Testing
 
 @Test func documentAssignsMonotonicallyIncreasingIDs() {
     let doc = Document(viewportSize: .init(width: 800, height: 600))
-    let id1 = doc.nextStrokeID()
+    let id1 = doc.allocateStrokeID()
     let stroke = Stroke(id: id1, colorIndex: 0, widthLevel: 1, samples: [.init(x: 0, y: 0, t: 0, v: 0)])
     doc.addStroke(stroke)
-    let id2 = doc.nextStrokeID()
+    let id2 = doc.allocateStrokeID()
+    #expect(id2 > id1)
+}
+
+@Test func documentAllocateStrokeIDAdvancesEvenWithoutAddStroke() {
+    let doc = Document(viewportSize: .init(width: 800, height: 600))
+    let id1 = doc.allocateStrokeID()
+    let id2 = doc.allocateStrokeID()
+    #expect(id1 != id2)
     #expect(id2 > id1)
 }
 
