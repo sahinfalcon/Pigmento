@@ -39,7 +39,8 @@ public final class StrokeQuadtree {
 
     public func query(_ rect: CanvasRect) -> [StrokeID] {
         var out: [StrokeID] = []
-        query(node: root, rect: rect, into: &out)
+        var seen: Set<StrokeID> = []
+        query(node: root, rect: rect, into: &out, seen: &seen)
         return out
     }
 
@@ -103,16 +104,16 @@ public final class StrokeQuadtree {
         return false
     }
 
-    private func query(node: Node, rect: CanvasRect, into out: inout [StrokeID]) {
+    private func query(node: Node, rect: CanvasRect, into out: inout [StrokeID], seen: inout Set<StrokeID>) {
         guard node.bounds.intersects(rect) else { return }
         if let children = node.children {
             for child in children {
-                query(node: child, rect: rect, into: &out)
+                query(node: child, rect: rect, into: &out, seen: &seen)
             }
             return
         }
         for (id, b) in node.entries where b.intersects(rect) {
-            if !out.contains(id) {
+            if seen.insert(id).inserted {
                 out.append(id)
             }
         }
