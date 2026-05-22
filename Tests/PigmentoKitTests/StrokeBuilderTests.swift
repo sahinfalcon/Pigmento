@@ -76,3 +76,28 @@ import Testing
         #expect(times[i] >= times[i-1])
     }
 }
+
+@Test func builderLiveSamplesReflectsCurrentState() {
+    var b = StrokeBuilder(streamline: 0, vMax: 4000)
+    b.begin(at: SIMD2(x: 0, y: 0), atTime: 0)
+    b.append(x: 10, y: 0, t: 0.01)
+    b.append(x: 20, y: 0, t: 0.02)
+    let samples = b.liveSamples
+    #expect(samples.count == 3)
+    #expect(samples[0].x == 0)
+    #expect(samples[1].x == 10)
+    #expect(samples[2].x == 20)
+}
+
+@Test func builderLiveStrokeDoesNotConsume() {
+    var b = StrokeBuilder(streamline: 0, vMax: 4000)
+    b.begin(at: SIMD2(x: 0, y: 0), atTime: 0)
+    b.append(x: 10, y: 0, t: 0.01)
+    let live1 = b.liveStroke(id: 99, colorIndex: 0, widthLevel: 1)
+    let live2 = b.liveStroke(id: 99, colorIndex: 0, widthLevel: 1)
+    #expect(live1.samples == live2.samples)
+    #expect(live1.samples.count == 2)
+    // After finalize, builder is consumed; liveSamples is empty.
+    _ = b.finalize(id: 99, colorIndex: 0, widthLevel: 1)
+    #expect(b.liveSamples.isEmpty)
+}

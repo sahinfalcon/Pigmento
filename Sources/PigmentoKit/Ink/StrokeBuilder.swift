@@ -62,6 +62,16 @@ public struct StrokeBuilder {
         )
     }
 
+    public var liveSamples: [StrokeSample] {
+        accepted.map {
+            StrokeSample(x: Float($0.pos.x), y: Float($0.pos.y), t: Float($0.t), v: Float($0.v))
+        }
+    }
+
+    public func liveStroke(id: StrokeID, colorIndex: UInt8, widthLevel: UInt8) -> Stroke {
+        Stroke(id: id, colorIndex: colorIndex, widthLevel: widthLevel, samples: liveSamples)
+    }
+
     public mutating func finalize(id: StrokeID, colorIndex: UInt8, widthLevel: UInt8) -> Stroke {
         let raw: [StrokeSample] = accepted.map {
             StrokeSample(x: Float($0.pos.x), y: Float($0.pos.y), t: Float($0.t), v: Float($0.v))
