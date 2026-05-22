@@ -50,3 +50,16 @@ import Testing
     let id2 = doc.nextStrokeID()
     #expect(id2 > id1)
 }
+
+@Test func documentSnapshotIsSendableAndCapturesState() {
+    let doc = Document(viewportSize: .init(width: 800, height: 600))
+    let s1 = Stroke(id: 1, colorIndex: 0, widthLevel: 1, samples: [.init(x: 10, y: 10, t: 0, v: 0)])
+    doc.addStroke(s1)
+    let snap = doc.snapshot()
+    #expect(snap.strokes.map(\.id) == [1])
+    #expect(snap.camera.zoom == 1.0)
+    // Confirm snapshot is decoupled from later document mutation.
+    let s2 = Stroke(id: 2, colorIndex: 0, widthLevel: 1, samples: [.init(x: 20, y: 20, t: 0, v: 0)])
+    doc.addStroke(s2)
+    #expect(snap.strokes.map(\.id) == [1])
+}

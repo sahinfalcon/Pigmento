@@ -70,6 +70,10 @@ public final class Document {
         quadtree.query(rect)
     }
 
+    public func snapshot() -> DocumentSnapshot {
+        DocumentSnapshot(strokes: state.strokes, camera: camera)
+    }
+
     public func strokes(matching ids: [StrokeID]) -> [Stroke] {
         let set = Set(ids)
         return state.strokes.filter { set.contains($0.id) }
@@ -84,5 +88,15 @@ public final class Document {
         for s in after where !beforeIDs.contains(s.id) {
             quadtree.insert(id: s.id, bounds: s.bounds)
         }
+    }
+}
+
+public struct DocumentSnapshot: Sendable {
+    public let strokes: [Stroke]
+    public let camera: ViewportCamera
+
+    public init(strokes: [Stroke], camera: ViewportCamera) {
+        self.strokes = strokes
+        self.camera = camera
     }
 }
