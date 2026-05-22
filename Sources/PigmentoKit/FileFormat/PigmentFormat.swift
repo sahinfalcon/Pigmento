@@ -75,11 +75,53 @@ public enum PigmentFormat {
 
     public static func decodeBestEffort(_ data: Data) throws -> PigmentArchive {
         var cursor = Cursor(data: data)
-        do {
-            return try decodeHeaderAndBody(&cursor)
-        } catch DecodeError.corruptUndoSection {
-            return try decodeHeaderAndStrokesOnly(data)
+
+        // Header — must be valid; otherwise the file is unrecoverable.
+        let m = try cursor.readBytes(count: 4)
+        guard m == magic else { throw DecodeError.badMagic }
+        let ver: UInt32 = try cursor.readLE()
+        guard ver == version else { throw DecodeError.unsupportedVersion(ver) }
+        let strokeCount: UInt32 = try cursor.readLE()
+        _ = try cursor.readLE() as UInt32
+
+        // Camera — fall back to defaults on non-finite values.
+        let cx: Double = (try? cursor.readLE()) ?? 0
+        let cy: Double = (try? cursor.readLE()) ?? 0
+        let cz: Double = (try? cursor.readLE()) ?? 1.0
+        let camera = ArchivedCamera(
+            x: cx.isFinite ? cx : 0,
+            y: cy.isFinite ? cy : 0,
+            zoom: (cz.isFinite && cz > 0) ? cz : 1.0
+        )
+
+        // Strokes — stop at first corrupt stroke; keep what was decoded.
+        var strokes: [Stroke] = []
+        for _ in 0..<strokeCount {
+            let checkpoint = cursor.offset
+            do {
+                strokes.append(try readStroke(&cursor))
+            } catch {
+                cursor.offset = checkpoint
+                // Can't safely resync past a partial stroke; stop here.
+                return PigmentArchive(strokes: strokes, camera: camera, undoCommands: [])
+            }
         }
+
+        // Undo commands — stop at first corrupt command; keep what was decoded.
+        var commands: [ArchivedCommand] = []
+        if let cmdCount: UInt32 = try? cursor.readLE() {
+            for _ in 0..<cmdCount {
+                let checkpoint = cursor.offset
+                do {
+                    commands.append(try readCommand(&cursor))
+                } catch {
+                    cursor.offset = checkpoint
+                    break
+                }
+            }
+        }
+
+        return PigmentArchive(strokes: strokes, camera: camera, undoCommands: commands)
     }
 
     private static func decodeHeaderAndBody(_ cursor: inout Cursor) throws -> PigmentArchive {
@@ -114,30 +156,6 @@ public enum PigmentFormat {
             strokes: strokes,
             camera: ArchivedCamera(x: cx, y: cy, zoom: cz),
             undoCommands: commands
-        )
-    }
-
-    private static func decodeHeaderAndStrokesOnly(_ data: Data) throws -> PigmentArchive {
-        var cursor = Cursor(data: data)
-        let m = try cursor.readBytes(count: 4)
-        guard m == magic else { throw DecodeError.badMagic }
-        let ver: UInt32 = try cursor.readLE()
-        guard ver == version else { throw DecodeError.unsupportedVersion(ver) }
-        let strokeCount: UInt32 = try cursor.readLE()
-        _ = try cursor.readLE() as UInt32
-
-        let cx: Double = try cursor.readLE()
-        let cy: Double = try cursor.readLE()
-        let cz: Double = try cursor.readLE()
-
-        var strokes: [Stroke] = []
-        for _ in 0..<strokeCount {
-            strokes.append(try readStroke(&cursor))
-        }
-        return PigmentArchive(
-            strokes: strokes,
-            camera: ArchivedCamera(x: cx, y: cy, zoom: cz),
-            undoCommands: []
         )
     }
 

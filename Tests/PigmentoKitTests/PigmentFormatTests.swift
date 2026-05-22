@@ -89,3 +89,41 @@ import Foundation
     #expect(decoded.strokes.count == 1)
     #expect(decoded.undoCommands.isEmpty)
 }
+
+@Test func decodeBestEffortSubstitutesDefaultsForNonFiniteCamera() throws {
+    let archive = PigmentArchive(
+        strokes: [],
+        camera: ArchivedCamera(x: 0, y: 0, zoom: 1.0),
+        undoCommands: []
+    )
+    var data = try PigmentFormat.encode(archive)
+    // Header is 16 bytes. Camera starts at offset 16. Corrupt the zoom field
+    // (offset 16 + 16 = 32, 8 bytes for Float64) to NaN bits.
+    let zoomOffset = 16 + 16
+    let nanBits: UInt64 = 0x7FF8_0000_0000_0001
+    var nanLE = nanBits.littleEndian
+    let nanBytes = withUnsafeBytes(of: &nanLE) { Data($0) }
+    data.replaceSubrange(zoomOffset..<(zoomOffset + 8), with: nanBytes)
+    let decoded = try PigmentFormat.decodeBestEffort(data)
+    #expect(decoded.camera.zoom == 1.0)
+}
+
+@Test func decodeBestEffortKeepsValidStrokesBeforeCorruption() throws {
+    let s1 = Stroke(id: 1, colorIndex: 0, widthLevel: 1, samples: [.init(x: 1, y: 1, t: 0, v: 0)])
+    let s2 = Stroke(id: 2, colorIndex: 0, widthLevel: 1, samples: [.init(x: 2, y: 2, t: 0, v: 0)])
+    let archive = PigmentArchive(
+        strokes: [s1, s2],
+        camera: ArchivedCamera(x: 0, y: 0, zoom: 1.0),
+        undoCommands: []
+    )
+    let original = try PigmentFormat.encode(archive)
+    // Truncate to keep only the first stroke. Find a truncation point that's
+    // mid-way through the second stroke. The first stroke's bytes are at
+    // offset (16 header + 24 camera) = 40, plus stroke-header 8+1+1+2+4 = 16
+    // = 56, plus 1 sample × 16 bytes = 72. So second stroke starts at 72.
+    // Truncate at 72 + 4 (partial header of second stroke) = 76.
+    let truncated = original.prefix(76)
+    let decoded = try PigmentFormat.decodeBestEffort(truncated)
+    #expect(decoded.strokes.count == 1)
+    #expect(decoded.strokes.first?.id == 1)
+}
