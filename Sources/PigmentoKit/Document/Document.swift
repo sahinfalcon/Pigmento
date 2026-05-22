@@ -34,7 +34,8 @@ public final class Document {
     }
 
     public func eraseStrokes(ids: [StrokeID]) {
-        let removed = state.strokes.filter { ids.contains($0.id) }
+        let idSet = Set(ids)
+        let removed = state.strokes.filter { idSet.contains($0.id) }
         guard !removed.isEmpty else { return }
         let cmd = EraseStrokes(removed: removed)
         undoStack.push(cmd, state: &state)
