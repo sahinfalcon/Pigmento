@@ -11,7 +11,7 @@ public final class Document {
         initialState: DocumentState = DocumentState(strokes: [], nextID: 1),
         camera: ViewportCamera? = nil,
         undoCapacity: Int = 1000,
-        quadtreeBounds: CanvasRect = CanvasRect(origin: .init(x: -1_000_000, y: -1_000_000), size: .init(x: 2_000_000, y: 2_000_000))
+        quadtreeBounds: CanvasRect = CanvasRect(origin: .init(x: -1_000_000_000, y: -1_000_000_000), size: .init(x: 2_000_000_000, y: 2_000_000_000))
     ) {
         self.state = initialState
         self.camera = camera ?? ViewportCamera(origin: .init(x: 0, y: 0), zoom: 1.0, viewportSize: viewportSize)
