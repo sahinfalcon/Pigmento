@@ -3,7 +3,8 @@ import Testing
 
 @Test func outlineEmptyInputProducesEmpty() {
     let result = PerfectFreehand.outline(samples: [], options: .defaultPen)
-    #expect(result.isEmpty)
+    #expect(result.polygon.isEmpty)
+    if case .empty = result {} else { Issue.record("Expected .empty case") }
 }
 
 @Test func outlineSingleSampleProducesCircleApproximation() {
@@ -11,13 +12,15 @@ import Testing
         samples: [.init(x: 100, y: 100, t: 0, v: 0)],
         options: .init(size: 4, thinning: 0, smoothing: 0, streamline: 0, taperStart: 0, taperEnd: 0)
     )
-    #expect(result.count >= 8)
-    let xs = result.map(\.x)
-    let ys = result.map(\.y)
+    let polygon = result.polygon
+    #expect(polygon.count >= 8)
+    let xs = polygon.map(\.x)
+    let ys = polygon.map(\.y)
     #expect((xs.min()! - 96).magnitude < 1)
     #expect((xs.max()! - 104).magnitude < 1)
     #expect((ys.min()! - 96).magnitude < 1)
     #expect((ys.max()! - 104).magnitude < 1)
+    if case .dot = result {} else { Issue.record("Expected .dot case") }
 }
 
 @Test func outlineWidthVariesWithVelocity() {
@@ -28,7 +31,7 @@ import Testing
     let opts = PerfectFreehand.Options(
         size: 10, thinning: 0.6, smoothing: 0, streamline: 0, taperStart: 0, taperEnd: 0
     )
-    let outline = PerfectFreehand.outline(samples: samples, options: opts)
+    let outline = PerfectFreehand.outline(samples: samples, options: opts).polygon
 
     let leftSide = outline.filter { $0.x < 5 }
     let rightSide = outline.filter { $0.x > 45 }
@@ -45,7 +48,7 @@ import Testing
     let outline = PerfectFreehand.outline(
         samples: samples,
         options: .init(size: 4, thinning: 0.6, smoothing: 0, streamline: 0, taperStart: 0, taperEnd: 0)
-    )
+    ).polygon
     let span = (outline.map(\.y).max() ?? 0) - (outline.map(\.y).min() ?? 0)
     #expect(span > 2)
 }
@@ -54,12 +57,29 @@ import Testing
     let samples: [StrokeSample] = (0...10).map { i in
         StrokeSample(x: Float(i) * 10, y: 0, t: Float(i) * 0.05, v: 0.0)
     }
-    let untapered = PerfectFreehand.outline(samples: samples, options: .init(size: 10, thinning: 0, smoothing: 0, streamline: 0, taperStart: 0, taperEnd: 0))
-    let tapered   = PerfectFreehand.outline(samples: samples, options: .init(size: 10, thinning: 0, smoothing: 0, streamline: 0, taperStart: 0, taperEnd: 0.5))
+    let untapered = PerfectFreehand.outline(samples: samples, options: .init(size: 10, thinning: 0, smoothing: 0, streamline: 0, taperStart: 0, taperEnd: 0)).polygon
+    let tapered   = PerfectFreehand.outline(samples: samples, options: .init(size: 10, thinning: 0, smoothing: 0, streamline: 0, taperStart: 0, taperEnd: 0.5)).polygon
 
     let endUntaperedSpan = spanY(untapered.filter { $0.x > 90 })
     let endTaperedSpan   = spanY(tapered.filter   { $0.x > 90 })
     #expect(endTaperedSpan < endUntaperedSpan)
+}
+
+@Test func outlineRibbonExposesLeftAndRightSidesSeparately() {
+    let samples: [StrokeSample] = [
+        .init(x: 0,  y: 0, t: 0,    v: 0),
+        .init(x: 50, y: 0, t: 0.05, v: 0),
+    ]
+    let result = PerfectFreehand.outline(samples: samples, options: .init(size: 4, thinning: 0, smoothing: 0, streamline: 0, taperStart: 0, taperEnd: 0))
+    guard case .ribbon(let left, let right) = result else {
+        Issue.record("Expected .ribbon case")
+        return
+    }
+    #expect(left.count == 2)
+    #expect(right.count == 2)
+    // For a horizontal stroke, left side has positive y, right side has negative y.
+    #expect(left.allSatisfy { $0.y > 0 })
+    #expect(right.allSatisfy { $0.y < 0 })
 }
 
 private func spanY(_ points: [SIMD2<Double>]) -> Double {

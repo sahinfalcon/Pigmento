@@ -2,6 +2,20 @@ import Foundation
 
 public enum PerfectFreehand {
 
+    public enum StrokeOutline: Sendable, Equatable {
+        case empty
+        case dot(polygon: [SIMD2<Double>])
+        case ribbon(left: [SIMD2<Double>], right: [SIMD2<Double>])
+
+        public var polygon: [SIMD2<Double>] {
+            switch self {
+            case .empty: return []
+            case .dot(let p): return p
+            case .ribbon(let left, let right): return left + right.reversed()
+            }
+        }
+    }
+
     public struct Options: Sendable {
         public var size: Double
         public var thinning: Double
@@ -20,9 +34,9 @@ public enum PerfectFreehand {
         )
     }
 
-    public static func outline(samples: [StrokeSample], options: Options) -> [SIMD2<Double>] {
-        guard !samples.isEmpty else { return [] }
-        if samples.count == 1 { return dot(at: samples[0], options: options) }
+    public static func outline(samples: [StrokeSample], options: Options) -> StrokeOutline {
+        guard !samples.isEmpty else { return .empty }
+        if samples.count == 1 { return .dot(polygon: dot(at: samples[0], options: options)) }
 
         let n = samples.count
         let radii: [Double] = (0..<n).map { i in
@@ -42,7 +56,7 @@ public enum PerfectFreehand {
             right.append(p - offset)
         }
 
-        return left + right.reversed()
+        return .ribbon(left: left, right: right)
     }
 
     private static func radius(at i: Int, total n: Int, sample: StrokeSample, options: Options) -> Double {
