@@ -1,6 +1,14 @@
 import Testing
 @testable import PigmentoKit
 
+private struct SeededRNG: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return state
+    }
+}
+
 private func makeRect(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> CanvasRect {
     CanvasRect(origin: .init(x: x, y: y), size: .init(x: w, y: h))
 }
@@ -54,7 +62,7 @@ private func makeRect(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> Can
 @Test func quadtreeIsCorrectUnderRandomInsertRemoveQuery() {
     let q = StrokeQuadtree(rootBounds: makeRect(0, 0, 10000, 10000))
     var truth: [StrokeID: CanvasRect] = [:]
-    var rng = SystemRandomNumberGenerator()
+    var rng = SeededRNG(state: 0x1234_5678_9ABC_DEF0)
 
     for i in 0..<500 {
         let action = Int.random(in: 0...2, using: &rng)
