@@ -31,3 +31,20 @@ public struct AddStroke: Command {
         state.strokes.removeAll(where: { $0.id == stroke.id })
     }
 }
+
+public struct EraseStrokes: Command {
+    public let removed: [Stroke]
+
+    public init(removed: [Stroke]) { self.removed = removed }
+
+    public func apply(to state: inout DocumentState) {
+        let removedIDs = Set(removed.map(\.id))
+        state.strokes.removeAll(where: { removedIDs.contains($0.id) })
+    }
+
+    public func revert(from state: inout DocumentState) {
+        var rebuilt = state.strokes + removed
+        rebuilt.sort(by: { $0.id < $1.id })
+        state.strokes = rebuilt
+    }
+}

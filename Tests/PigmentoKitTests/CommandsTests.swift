@@ -33,3 +33,38 @@ private func sampleStroke(id: StrokeID = 1) -> Stroke {
     #expect(state.strokes.count == 1)
     #expect(state.strokes.first?.id == 1)
 }
+
+@Test func eraseStrokesRemovesByID() {
+    let s1 = sampleStroke(id: 1)
+    let s2 = sampleStroke(id: 2)
+    let s3 = sampleStroke(id: 3)
+    var state = DocumentState(strokes: [s1, s2, s3], nextID: 4)
+    let cmd = EraseStrokes(removed: [s1, s3])
+    cmd.apply(to: &state)
+    #expect(state.strokes.map(\.id) == [2])
+}
+
+@Test func eraseStrokesRevertRestoresOrder() {
+    let s1 = sampleStroke(id: 1)
+    let s2 = sampleStroke(id: 2)
+    let s3 = sampleStroke(id: 3)
+    let original = [s1, s2, s3]
+    var state = DocumentState(strokes: original, nextID: 4)
+    let cmd = EraseStrokes(removed: [s1, s3])
+    cmd.apply(to: &state)
+    cmd.revert(from: &state)
+    #expect(state.strokes == original)
+}
+
+@Test func eraseStrokesRevertRestoresMiddleStrokesInOriginalPosition() {
+    let s1 = sampleStroke(id: 1)
+    let s2 = sampleStroke(id: 2)
+    let s3 = sampleStroke(id: 3)
+    let s4 = sampleStroke(id: 4)
+    var state = DocumentState(strokes: [s1, s2, s3, s4], nextID: 5)
+    let cmd = EraseStrokes(removed: [s2, s3])
+    cmd.apply(to: &state)
+    #expect(state.strokes.map(\.id) == [1, 4])
+    cmd.revert(from: &state)
+    #expect(state.strokes.map(\.id) == [1, 2, 3, 4])
+}
