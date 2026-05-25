@@ -1,0 +1,74 @@
+import Foundation
+import Metal
+import simd
+
+public final class CanvasRenderer {
+    public let renderDevice: RenderDevice
+
+    public init(renderDevice: RenderDevice) {
+        self.renderDevice = renderDevice
+    }
+
+    public func draw(
+        snapshot: DocumentSnapshot,
+        into renderPassDescriptor: MTLRenderPassDescriptor,
+        commandBuffer: MTLCommandBuffer
+    ) {
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDescriptor) else {
+            return
+        }
+        encoder.setRenderPipelineState(renderDevice.strokePipelineState)
+
+        var uniforms = CameraUniforms(camera: snapshot.camera)
+        encoder.setVertexBytes(&uniforms, length: MemoryLayout<CameraUniforms>.stride, index: 1)
+
+        for stroke in snapshot.strokes {
+            drawStroke(stroke, encoder: encoder)
+        }
+
+        encoder.endEncoding()
+    }
+
+    private func drawStroke(_ stroke: Stroke, encoder: MTLRenderCommandEncoder) {
+        let outline = PerfectFreehand.outline(samples: stroke.samples, options: outlineOptions(for: stroke))
+        let color = Self.color(forColorIndex: stroke.colorIndex)
+        let vertices = StrokeTessellator.tessellate(outline: outline, color: color)
+        guard !vertices.isEmpty else { return }
+
+        let byteLength = vertices.count * MemoryLayout<StrokeVertex>.stride
+        vertices.withUnsafeBytes { ptr in
+            encoder.setVertexBytes(ptr.baseAddress!, length: byteLength, index: 0)
+        }
+
+        switch outline {
+        case .ribbon:
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: vertices.count)
+        case .dot:
+            encoder.drawPrimitives(type: .triangle,      vertexStart: 0, vertexCount: vertices.count)
+        case .empty:
+            break
+        }
+    }
+
+    private func outlineOptions(for stroke: Stroke) -> PerfectFreehand.Options {
+        var opts = PerfectFreehand.Options.defaultPen
+        opts.size = Stroke.radius(forWidthLevel: stroke.widthLevel)
+        return opts
+    }
+
+    public static func color(forColorIndex index: UInt8) -> SIMD4<Float> {
+        let pigment = PigmentColor.resolve(index: index) ?? .lampblack
+        return hexToFloat4(pigment.hex)
+    }
+
+    private static func hexToFloat4(_ hex: String) -> SIMD4<Float> {
+        var s = hex
+        if s.hasPrefix("#") { s.removeFirst() }
+        var value: UInt32 = 0
+        Scanner(string: s).scanHexInt32(&value)
+        let r = Float((value >> 16) & 0xFF) / 255.0
+        let g = Float((value >>  8) & 0xFF) / 255.0
+        let b = Float( value        & 0xFF) / 255.0
+        return SIMD4<Float>(r, g, b, 1.0)
+    }
+}

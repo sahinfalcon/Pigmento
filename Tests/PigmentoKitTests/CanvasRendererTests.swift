@@ -1,0 +1,89 @@
+import Testing
+import Metal
+import simd
+@testable import PigmentoKit
+
+private func makeOffscreenTexture(device: MTLDevice, width: Int = 256, height: Int = 256) -> MTLTexture {
+    let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+        pixelFormat: .bgra8Unorm,
+        width: width,
+        height: height,
+        mipmapped: false
+    )
+    descriptor.usage = [.renderTarget, .shaderRead]
+    descriptor.storageMode = .shared
+    return device.makeTexture(descriptor: descriptor)!
+}
+
+private func renderPassDescriptor(for texture: MTLTexture, clearColor: MTLClearColor = MTLClearColorMake(0, 0, 0, 0)) -> MTLRenderPassDescriptor {
+    let rpd = MTLRenderPassDescriptor()
+    rpd.colorAttachments[0].texture = texture
+    rpd.colorAttachments[0].loadAction = .clear
+    rpd.colorAttachments[0].storeAction = .store
+    rpd.colorAttachments[0].clearColor = clearColor
+    return rpd
+}
+
+private func readPixels(from texture: MTLTexture) -> [UInt8] {
+    let bytesPerRow = texture.width * 4
+    var bytes = [UInt8](repeating: 0, count: bytesPerRow * texture.height)
+    texture.getBytes(
+        &bytes,
+        bytesPerRow: bytesPerRow,
+        from: MTLRegionMake2D(0, 0, texture.width, texture.height),
+        mipmapLevel: 0
+    )
+    return bytes
+}
+
+@Test func canvasRendererDrawsAStrokeWithNonZeroAlpha() throws {
+    let renderDevice = try RenderDevice.make()
+    let texture = makeOffscreenTexture(device: renderDevice.device)
+    let rpd = renderPassDescriptor(for: texture)
+
+    let stroke = Stroke(id: 1, colorIndex: 0, widthLevel: 2, samples: [
+        .init(x: -100, y: 0, t: 0, v: 0),
+        .init(x: 100,  y: 0, t: 1, v: 0),
+    ])
+    let camera = ViewportCamera(
+        origin: .init(x: -128, y: -128),
+        zoom: 1.0,
+        viewportSize: .init(width: 256, height: 256)
+    )
+    let snapshot = DocumentSnapshot(strokes: [stroke], camera: camera)
+
+    let renderer = CanvasRenderer(renderDevice: renderDevice)
+    let cb = renderDevice.commandQueue.makeCommandBuffer()!
+    renderer.draw(snapshot: snapshot, into: rpd, commandBuffer: cb)
+    cb.commit()
+    cb.waitUntilCompleted()
+
+    let pixels = readPixels(from: texture)
+    let alphaCount = stride(from: 3, to: pixels.count, by: 4).reduce(0) { acc, idx in
+        acc + (pixels[idx] > 0 ? 1 : 0)
+    }
+    #expect(alphaCount > 100, "Expected at least 100 visible pixels, got \(alphaCount)")
+}
+
+@Test func canvasRendererProducesEmptyOutputForEmptySnapshot() throws {
+    let renderDevice = try RenderDevice.make()
+    let texture = makeOffscreenTexture(device: renderDevice.device)
+    let rpd = renderPassDescriptor(for: texture)
+
+    let camera = ViewportCamera(
+        origin: .init(x: 0, y: 0),
+        zoom: 1.0,
+        viewportSize: .init(width: 256, height: 256)
+    )
+    let snapshot = DocumentSnapshot(strokes: [], camera: camera)
+
+    let renderer = CanvasRenderer(renderDevice: renderDevice)
+    let cb = renderDevice.commandQueue.makeCommandBuffer()!
+    renderer.draw(snapshot: snapshot, into: rpd, commandBuffer: cb)
+    cb.commit()
+    cb.waitUntilCompleted()
+
+    let pixels = readPixels(from: texture)
+    let nonZero = pixels.contains { $0 > 0 }
+    #expect(nonZero == false, "Empty snapshot should produce a fully-transparent texture")
+}
