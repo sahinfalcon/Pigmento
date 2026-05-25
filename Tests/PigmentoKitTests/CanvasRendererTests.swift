@@ -87,3 +87,87 @@ private func readPixels(from texture: MTLTexture) -> [UInt8] {
     let nonZero = pixels.contains { $0 > 0 }
     #expect(nonZero == false, "Empty snapshot should produce a fully-transparent texture")
 }
+
+@Test func canvasRendererCachesCommittedStrokes() throws {
+    let renderDevice = try RenderDevice.make()
+    let renderer = CanvasRenderer(renderDevice: renderDevice)
+
+    let texture = makeOffscreenTexture(device: renderDevice.device)
+    let rpd = renderPassDescriptor(for: texture)
+
+    let stroke = Stroke(id: 1, colorIndex: 0, widthLevel: 1, samples: [
+        .init(x: -50, y: 0, t: 0, v: 0),
+        .init(x: 50,  y: 0, t: 1, v: 0),
+    ])
+    let camera = ViewportCamera(
+        origin: .init(x: -128, y: -128), zoom: 1.0,
+        viewportSize: .init(width: 256, height: 256)
+    )
+    let snap = DocumentSnapshot(strokes: [stroke], camera: camera)
+
+    let cb1 = renderDevice.commandQueue.makeCommandBuffer()!
+    renderer.draw(snapshot: snap, into: rpd, commandBuffer: cb1)
+    cb1.commit()
+    cb1.waitUntilCompleted()
+    #expect(renderer.cache.count == 1)
+
+    let cb2 = renderDevice.commandQueue.makeCommandBuffer()!
+    renderer.draw(snapshot: snap, into: rpd, commandBuffer: cb2)
+    cb2.commit()
+    cb2.waitUntilCompleted()
+    #expect(renderer.cache.count == 1)
+}
+
+@Test func canvasRendererEvictsCacheForRemovedStrokes() throws {
+    let renderDevice = try RenderDevice.make()
+    let renderer = CanvasRenderer(renderDevice: renderDevice)
+    let texture = makeOffscreenTexture(device: renderDevice.device)
+    let rpd = renderPassDescriptor(for: texture)
+
+    let s1 = Stroke(id: 1, colorIndex: 0, widthLevel: 1, samples: [.init(x: 0, y: 0, t: 0, v: 0)])
+    let s2 = Stroke(id: 2, colorIndex: 0, widthLevel: 1, samples: [.init(x: 5, y: 5, t: 0, v: 0)])
+    let camera = ViewportCamera(origin: .init(x: 0, y: 0), zoom: 1.0, viewportSize: .init(width: 256, height: 256))
+
+    let cb1 = renderDevice.commandQueue.makeCommandBuffer()!
+    renderer.draw(snapshot: DocumentSnapshot(strokes: [s1, s2], camera: camera), into: rpd, commandBuffer: cb1)
+    cb1.commit()
+    cb1.waitUntilCompleted()
+    #expect(renderer.cache.count == 2)
+
+    let cb2 = renderDevice.commandQueue.makeCommandBuffer()!
+    renderer.draw(snapshot: DocumentSnapshot(strokes: [s1], camera: camera), into: rpd, commandBuffer: cb2)
+    cb2.commit()
+    cb2.waitUntilCompleted()
+    #expect(renderer.cache.count == 1)
+    #expect(renderer.cache.containsBuffer(forID: 1))
+    #expect(!renderer.cache.containsBuffer(forID: 2))
+}
+
+@Test func canvasRendererDrawsInProgressStrokeWithoutCaching() throws {
+    let renderDevice = try RenderDevice.make()
+    let renderer = CanvasRenderer(renderDevice: renderDevice)
+    let texture = makeOffscreenTexture(device: renderDevice.device)
+    let rpd = renderPassDescriptor(for: texture)
+
+    let live = Stroke(id: 999, colorIndex: 1, widthLevel: 2, samples: [
+        .init(x: -50, y: 0, t: 0, v: 0),
+        .init(x: 50, y: 0, t: 0.05, v: 0),
+    ])
+    let camera = ViewportCamera(origin: .init(x: -128, y: -128), zoom: 1.0, viewportSize: .init(width: 256, height: 256))
+
+    let cb = renderDevice.commandQueue.makeCommandBuffer()!
+    renderer.draw(
+        snapshot: DocumentSnapshot(strokes: [], camera: camera),
+        inProgress: live,
+        into: rpd,
+        commandBuffer: cb
+    )
+    cb.commit()
+    cb.waitUntilCompleted()
+    #expect(renderer.cache.count == 0)
+    let pixels = readPixels(from: texture)
+    let alphaCount = stride(from: 3, to: pixels.count, by: 4).reduce(0) { acc, idx in
+        acc + (pixels[idx] > 0 ? 1 : 0)
+    }
+    #expect(alphaCount > 50)
+}

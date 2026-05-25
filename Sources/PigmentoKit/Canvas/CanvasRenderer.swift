@@ -4,16 +4,21 @@ import simd
 
 public final class CanvasRenderer {
     public let renderDevice: RenderDevice
+    public let cache: StrokeCache
 
     public init(renderDevice: RenderDevice) {
         self.renderDevice = renderDevice
+        self.cache = StrokeCache(renderDevice: renderDevice)
     }
 
     public func draw(
         snapshot: DocumentSnapshot,
+        inProgress: Stroke? = nil,
         into renderPassDescriptor: MTLRenderPassDescriptor,
         commandBuffer: MTLCommandBuffer
     ) {
+        cache.reconcile(activeIDs: snapshot.strokes.map(\.id))
+
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDescriptor) else {
             return
         }
@@ -23,30 +28,40 @@ public final class CanvasRenderer {
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<CameraUniforms>.stride, index: 1)
 
         for stroke in snapshot.strokes {
-            drawStroke(stroke, encoder: encoder)
+            drawCachedStroke(stroke, encoder: encoder)
+        }
+
+        if let live = inProgress {
+            drawLiveStroke(live, encoder: encoder)
         }
 
         encoder.endEncoding()
     }
 
-    private func drawStroke(_ stroke: Stroke, encoder: MTLRenderCommandEncoder) {
+    private func drawCachedStroke(_ stroke: Stroke, encoder: MTLRenderCommandEncoder) {
+        let entry = cache.entry(for: stroke)
+        guard entry.vertexCount > 0 else { return }
+        encoder.setVertexBuffer(entry.buffer, offset: 0, index: 0)
+        encoder.drawPrimitives(
+            type: entry.primitiveType,
+            vertexStart: 0,
+            vertexCount: entry.vertexCount
+        )
+    }
+
+    private func drawLiveStroke(_ stroke: Stroke, encoder: MTLRenderCommandEncoder) {
         let outline = PerfectFreehand.outline(samples: stroke.samples, options: outlineOptions(for: stroke))
         let color = Self.color(forColorIndex: stroke.colorIndex)
         let vertices = StrokeTessellator.tessellate(outline: outline, color: color)
         guard !vertices.isEmpty else { return }
-
         let byteLength = vertices.count * MemoryLayout<StrokeVertex>.stride
         vertices.withUnsafeBytes { ptr in
             encoder.setVertexBytes(ptr.baseAddress!, length: byteLength, index: 0)
         }
-
         switch outline {
-        case .ribbon:
-            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: vertices.count)
-        case .dot:
-            encoder.drawPrimitives(type: .triangle,      vertexStart: 0, vertexCount: vertices.count)
-        case .empty:
-            break
+        case .ribbon: encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: vertices.count)
+        case .dot:    encoder.drawPrimitives(type: .triangle,      vertexStart: 0, vertexCount: vertices.count)
+        case .empty:  break
         }
     }
 
