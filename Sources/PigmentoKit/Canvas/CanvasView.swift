@@ -1,0 +1,85 @@
+import Foundation
+import AppKit
+import Metal
+import QuartzCore
+
+@MainActor
+public final class CanvasView: NSView {
+    public let renderDevice: RenderDevice
+    public let renderer: CanvasRenderer
+    public let metalLayer: CAMetalLayer
+
+    private var document: Document?
+    private var inProgressStroke: Stroke?
+    private var clearColor: MTLClearColor = MTLClearColorMake(0.98, 0.97, 0.95, 1.0)
+
+    public init(frame: NSRect, renderDevice: RenderDevice) {
+        self.renderDevice = renderDevice
+        self.renderer = CanvasRenderer(renderDevice: renderDevice)
+        let layer = CAMetalLayer()
+        layer.device = renderDevice.device
+        layer.pixelFormat = .bgra8Unorm
+        layer.framebufferOnly = true
+        layer.contentsScale = NSScreen.main?.backingScaleFactor ?? 1.0
+        self.metalLayer = layer
+        super.init(frame: frame)
+        self.wantsLayer = true
+        self.layer = layer
+        updateDrawableSize()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    public override func layout() {
+        super.layout()
+        updateDrawableSize()
+        if let doc = document {
+            doc.camera.viewportSize = ScreenSize(width: Double(bounds.width), height: Double(bounds.height))
+        }
+    }
+
+    private func updateDrawableSize() {
+        let scale = NSScreen.main?.backingScaleFactor ?? 1.0
+        let w = max(1, Int(bounds.width  * scale))
+        let h = max(1, Int(bounds.height * scale))
+        metalLayer.drawableSize = CGSize(width: w, height: h)
+        metalLayer.contentsScale = scale
+    }
+
+    public func setDocument(_ document: Document?) {
+        self.document = document
+        if let doc = document {
+            doc.camera.viewportSize = ScreenSize(width: Double(bounds.width), height: Double(bounds.height))
+        }
+    }
+
+    public func setInProgressStroke(_ stroke: Stroke?) {
+        self.inProgressStroke = stroke
+    }
+
+    public func setBackgroundColor(_ color: MTLClearColor) {
+        self.clearColor = color
+    }
+
+    public func drawOneFrame() {
+        guard let drawable = metalLayer.nextDrawable() else { return }
+        guard let document = document else { return }
+
+        let rpd = MTLRenderPassDescriptor()
+        rpd.colorAttachments[0].texture = drawable.texture
+        rpd.colorAttachments[0].loadAction = .clear
+        rpd.colorAttachments[0].storeAction = .store
+        rpd.colorAttachments[0].clearColor = clearColor
+
+        guard let cb = renderDevice.commandQueue.makeCommandBuffer() else { return }
+        renderer.draw(
+            snapshot: document.snapshot(),
+            inProgress: inProgressStroke,
+            into: rpd,
+            commandBuffer: cb
+        )
+        cb.present(drawable)
+        cb.commit()
+    }
+}
