@@ -82,4 +82,31 @@ public final class CanvasView: NSView {
         cb.present(drawable)
         cb.commit()
     }
+
+    private var displayLink: CADisplayLink?
+
+    public var isRendering: Bool { displayLink != nil }
+
+    public func startRenderLoop() {
+        guard displayLink == nil, let screen = window?.screen ?? NSScreen.main else { return }
+        let link = screen.displayLink(target: self, selector: #selector(handleDisplayLink(_:)))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    public func stopRenderLoop() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    @objc private func handleDisplayLink(_ sender: CADisplayLink) {
+        drawOneFrame()
+    }
+
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            stopRenderLoop()
+        }
+    }
 }
