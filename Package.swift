@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "PigmentoKit", targets: ["PigmentoKit"]),
-        .executable(name: "PigmentoPreview", targets: ["PigmentoPreview"]),
+        .executable(name: "Pigmento", targets: ["Pigmento"]),
     ],
     targets: [
         .target(
@@ -14,9 +14,9 @@ let package = Package(
             path: "Sources/PigmentoKit"
         ),
         .executableTarget(
-            name: "PigmentoPreview",
+            name: "Pigmento",
             dependencies: ["PigmentoKit"],
-            path: "Sources/PigmentoPreview"
+            path: "Sources/Pigmento"
         ),
         .testTarget(
             name: "PigmentoKitTests",
