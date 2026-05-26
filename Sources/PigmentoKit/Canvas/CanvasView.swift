@@ -109,4 +109,58 @@ public final class CanvasView: NSView {
             stopRenderLoop()
         }
     }
+
+    public weak var editorController: EditorController? {
+        didSet {
+            editorController?.view = self
+        }
+    }
+
+    public override var acceptsFirstResponder: Bool { true }
+
+    public override func mouseDown(with event: NSEvent) {
+        guard let controller = editorController else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        controller.handleMouseDown(viewPoint: p, time: event.timestamp, modifiers: event.modifierFlags)
+    }
+
+    public override func mouseDragged(with event: NSEvent) {
+        guard let controller = editorController else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        controller.handleMouseDragged(viewPoint: p, time: event.timestamp, modifiers: event.modifierFlags)
+    }
+
+    public override func mouseUp(with event: NSEvent) {
+        guard let controller = editorController else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        controller.handleMouseUp(viewPoint: p, time: event.timestamp, modifiers: event.modifierFlags)
+    }
+
+    public override func scrollWheel(with event: NSEvent) {
+        guard let controller = editorController else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        controller.handleScrollWheel(
+            delta: CGVector(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY),
+            atViewPoint: p,
+            modifiers: event.modifierFlags
+        )
+    }
+
+    public override func magnify(with event: NSEvent) {
+        guard let controller = editorController else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        controller.handleMagnify(factor: Double(1.0 + event.magnification), atViewPoint: p)
+    }
+
+    public override func keyDown(with event: NSEvent) {
+        guard let controller = editorController, let chars = event.charactersIgnoringModifiers else {
+            super.keyDown(with: event)
+            return
+        }
+        if let command = KeyBindings.command(for: chars, modifiers: event.modifierFlags) {
+            controller.handleKeyCommand(command)
+        } else {
+            super.keyDown(with: event)
+        }
+    }
 }
