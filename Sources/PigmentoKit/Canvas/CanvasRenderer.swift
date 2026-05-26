@@ -55,8 +55,20 @@ public final class CanvasRenderer {
         let vertices = StrokeTessellator.tessellate(outline: outline, color: color)
         guard !vertices.isEmpty else { return }
         let byteLength = vertices.count * MemoryLayout<StrokeVertex>.stride
-        vertices.withUnsafeBytes { ptr in
-            encoder.setVertexBytes(ptr.baseAddress!, length: byteLength, index: 0)
+        // Metal's setVertexBytes is capped at 4 KB. Above that we must allocate an
+        // MTLBuffer. A real mouse-drawn stroke easily produces >4 KB of vertices
+        // (≈73 ribbon samples), so the cap is hit during normal drawing, not just
+        // edge cases.
+        if byteLength <= 4096 {
+            vertices.withUnsafeBytes { ptr in
+                encoder.setVertexBytes(ptr.baseAddress!, length: byteLength, index: 0)
+            }
+        } else {
+            guard let buffer = renderDevice.device.makeBuffer(length: byteLength, options: .storageModeShared) else { return }
+            vertices.withUnsafeBytes { src in
+                memcpy(buffer.contents(), src.baseAddress!, src.count)
+            }
+            encoder.setVertexBuffer(buffer, offset: 0, index: 0)
         }
         switch outline {
         case .ribbon: encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: vertices.count)

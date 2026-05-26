@@ -171,3 +171,37 @@ private func readPixels(from texture: MTLTexture) -> [UInt8] {
     }
     #expect(alphaCount > 50)
 }
+
+@Test func canvasRendererDrawsLongLiveStrokeAboveSetVertexBytesLimit() throws {
+    // Regression: Metal's setVertexBytes is capped at 4 KB. A live stroke with many
+    // samples produces >4 KB of vertices and previously aborted the process. The
+    // renderer must transparently switch to MTLBuffer above that threshold.
+    let renderDevice = try RenderDevice.make()
+    let renderer = CanvasRenderer(renderDevice: renderDevice)
+    let texture = makeOffscreenTexture(device: renderDevice.device)
+    let rpd = renderPassDescriptor(for: texture)
+
+    // 200 samples → 400 ribbon vertices → 400 * 28 = 11,200 bytes (well past 4 KB).
+    var samples: [StrokeSample] = []
+    for i in 0..<200 {
+        samples.append(.init(x: Float(i - 100), y: 0, t: Float(i) * 0.01, v: 0))
+    }
+    let live = Stroke(id: 999, colorIndex: 0, widthLevel: 1, samples: samples)
+    let camera = ViewportCamera(origin: .init(x: -128, y: -128), zoom: 1.0,
+                                viewportSize: .init(width: 256, height: 256))
+    let cb = renderDevice.commandQueue.makeCommandBuffer()!
+    renderer.draw(
+        snapshot: DocumentSnapshot(strokes: [], camera: camera),
+        inProgress: live,
+        into: rpd,
+        commandBuffer: cb
+    )
+    cb.commit()
+    cb.waitUntilCompleted()
+    // Must produce visible pixels (and, more importantly, not crash).
+    let pixels = readPixels(from: texture)
+    let alphaCount = stride(from: 3, to: pixels.count, by: 4).reduce(0) { acc, idx in
+        acc + (pixels[idx] > 0 ? 1 : 0)
+    }
+    #expect(alphaCount > 100)
+}
