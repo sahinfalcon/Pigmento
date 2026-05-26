@@ -5,6 +5,7 @@ public final class Document {
     public var camera: ViewportCamera
     private var undoStack: UndoStack
     private let quadtree: StrokeQuadtree
+    public var didChange: (() -> Void)?
 
     public init(
         viewportSize: ScreenSize,
@@ -35,6 +36,7 @@ public final class Document {
         let cmd = AddStroke(stroke: stroke)
         undoStack.push(cmd, state: &state)
         quadtree.insert(id: stroke.id, bounds: stroke.bounds)
+        didChange?()
     }
 
     public func eraseStrokes(ids: [StrokeID]) {
@@ -46,6 +48,7 @@ public final class Document {
         for s in removed {
             quadtree.remove(id: s.id, bounds: s.bounds)
         }
+        didChange?()
     }
 
     public func clearCanvas() {
@@ -56,18 +59,21 @@ public final class Document {
         for s in removed {
             quadtree.remove(id: s.id, bounds: s.bounds)
         }
+        didChange?()
     }
 
     public func undo() {
         let before = state.strokes
         undoStack.undo(state: &state)
         reconcileQuadtree(before: before, after: state.strokes)
+        didChange?()
     }
 
     public func redo() {
         let before = state.strokes
         undoStack.redo(state: &state)
         reconcileQuadtree(before: before, after: state.strokes)
+        didChange?()
     }
 
     public func visibleStrokeIDs(in rect: CanvasRect) -> [StrokeID] {
