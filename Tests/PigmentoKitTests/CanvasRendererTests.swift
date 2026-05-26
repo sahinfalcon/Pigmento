@@ -172,6 +172,37 @@ private func readPixels(from texture: MTLTexture) -> [UInt8] {
     #expect(alphaCount > 50)
 }
 
+@Test func canvasRendererPlacesCanvasOriginAtTopLeftPixel() throws {
+    // Regression: the CameraUniforms ↔ ViewportCamera convention must agree.
+    // With `camera.origin = (0, 0)`, the canvas point (0, 0) is the canvas
+    // location *under the viewport's top-left corner*, so a dot drawn there
+    // must produce visible alpha at the top-left of the render target.
+    let renderDevice = try RenderDevice.make()
+    let renderer = CanvasRenderer(renderDevice: renderDevice)
+    let texture = makeOffscreenTexture(device: renderDevice.device)
+    let rpd = renderPassDescriptor(for: texture)
+
+    let stroke = Stroke(id: 1, colorIndex: 0, widthLevel: 2, samples: [
+        .init(x: 0, y: 0, t: 0, v: 0),
+    ])
+    let camera = ViewportCamera(origin: .init(x: 0, y: 0), zoom: 1.0,
+                                viewportSize: .init(width: 256, height: 256))
+    let snapshot = DocumentSnapshot(strokes: [stroke], camera: camera)
+
+    let cb = renderDevice.commandQueue.makeCommandBuffer()!
+    renderer.draw(snapshot: snapshot, into: rpd, commandBuffer: cb)
+    cb.commit()
+    cb.waitUntilCompleted()
+
+    let pixels = readPixels(from: texture)
+    // BGRA at pixel (0, 0) — alpha byte is at index 3.
+    #expect(pixels[3] > 0, "Canvas (0, 0) with camera at origin should render at the texture's top-left pixel")
+    // The dot has radius 8 (widthLevel 2), so pixels far inside the texture
+    // should be untouched.
+    let centerIndex = (128 * texture.width + 128) * 4 + 3
+    #expect(pixels[centerIndex] == 0, "Center of texture should be empty when only a top-left dot is drawn")
+}
+
 @Test func canvasRendererDrawsLongLiveStrokeAboveSetVertexBytesLimit() throws {
     // Regression: Metal's setVertexBytes is capped at 4 KB. A live stroke with many
     // samples produces >4 KB of vertices and previously aborted the process. The

@@ -31,6 +31,11 @@ public final class CanvasView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    // AppKit defaults to a Y-up coordinate system (origin at bottom-left). Our
+    // canvas math is Y-down (origin at top-left). Flipping the view aligns the
+    // two so mouse coordinates feed straight into ViewportCamera.unproject.
+    public override var isFlipped: Bool { true }
+
     public override func layout() {
         super.layout()
         updateDrawableSize()

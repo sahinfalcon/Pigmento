@@ -17,9 +17,15 @@ enum StrokeShaders {
         float  sdfDist;
     };
 
+    // CameraUniforms is the precomputed affine that maps a canvas point directly
+    // to clip-space NDC: ndc = canvas * scale + offset.
+    // With the convention that camera.origin is the canvas point under the
+    // viewport's top-left corner, scale + offset are derived so that:
+    //   canvas == camera.origin              → ndc (-1, +1)  (top-left)
+    //   canvas == camera.origin + viewport   → ndc (+1, -1)  (bottom-right)
     struct CameraUniforms {
-        float2 translation;
         float2 scale;
+        float2 offset;
     };
 
     vertex StrokeVertexOut stroke_vertex_main(
@@ -27,9 +33,9 @@ enum StrokeShaders {
         constant CameraUniforms& cam [[buffer(1)]]
     ) {
         float2 canvasPos = vin.position;
-        float2 screenPos = (canvasPos - cam.translation) * cam.scale;
+        float2 ndc = canvasPos * cam.scale + cam.offset;
         StrokeVertexOut out;
-        out.position = float4(screenPos, 0.0, 1.0);
+        out.position = float4(ndc, 0.0, 1.0);
         out.color = vin.color;
         out.sdfDist = vin.sdfDist;
         return out;

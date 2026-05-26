@@ -77,14 +77,24 @@ public final class RenderDevice {
     }
 }
 
+/// Precomputed affine that maps a canvas point directly to clip-space NDC:
+/// `ndc = canvas * scale + offset`. Convention: `camera.origin` is the canvas
+/// point under the viewport's top-left corner. Layout matches the
+/// `CameraUniforms` struct in `StrokeShaders.swift`.
 public struct CameraUniforms: Equatable, Sendable {
-    public var translation: SIMD2<Float>
     public var scale: SIMD2<Float>
+    public var offset: SIMD2<Float>
 
     public init(camera: ViewportCamera) {
-        let halfW = Float(camera.viewportSize.width / 2)
-        let halfH = Float(camera.viewportSize.height / 2)
-        self.translation = SIMD2<Float>(Float(camera.origin.x), Float(camera.origin.y))
-        self.scale = SIMD2<Float>(Float(camera.zoom) / halfW, -Float(camera.zoom) / halfH)
+        let viewW = Float(camera.viewportSize.width)
+        let viewH = Float(camera.viewportSize.height)
+        let zoom = Float(camera.zoom)
+        let originX = Float(camera.origin.x)
+        let originY = Float(camera.origin.y)
+        self.scale = SIMD2<Float>(2 * zoom / viewW, -2 * zoom / viewH)
+        self.offset = SIMD2<Float>(
+            -1 - originX * (2 * zoom / viewW),
+             1 + originY * (2 * zoom / viewH)
+        )
     }
 }
