@@ -51,4 +51,19 @@ public struct ViewportCamera: Equatable, Sendable {
         origin.x = anchorCanvas.x - screenPoint.x / zoom
         origin.y = anchorCanvas.y - screenPoint.y / zoom
     }
+
+    /// Sets origin and zoom so `rect` fits inside the viewport with `margin` padding factor.
+    /// `margin = 1.0` fills the viewport; `margin = 1.05` leaves 5% padding.
+    public mutating func zoomToFit(_ rect: CanvasRect, margin: Double = 1.05) {
+        let w = rect.size.x * max(margin, 1.0)
+        let h = rect.size.y * max(margin, 1.0)
+        let zx = viewportSize.width  / max(w, 1e-9)
+        let zy = viewportSize.height / max(h, 1e-9)
+        let clamped = Swift.max(Self.zoomRange.lowerBound, Swift.min(Self.zoomRange.upperBound, Swift.min(zx, zy)))
+        zoom = clamped
+        let rectCenterX = rect.origin.x + rect.size.x / 2
+        let rectCenterY = rect.origin.y + rect.size.y / 2
+        origin.x = rectCenterX - (viewportSize.width  / 2) / zoom
+        origin.y = rectCenterY - (viewportSize.height / 2) / zoom
+    }
 }

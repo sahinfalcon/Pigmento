@@ -83,6 +83,26 @@ public final class Document {
         return state.strokes.filter { set.contains($0.id) }
     }
 
+    public func peekStrokeID() -> StrokeID { state.nextID }
+
+    public func contentBoundingBox() -> CanvasRect? {
+        guard let first = state.strokes.first else { return nil }
+        var minX = first.bounds.minX
+        var minY = first.bounds.minY
+        var maxX = first.bounds.maxX
+        var maxY = first.bounds.maxY
+        for s in state.strokes.dropFirst() {
+            if s.bounds.minX < minX { minX = s.bounds.minX }
+            if s.bounds.minY < minY { minY = s.bounds.minY }
+            if s.bounds.maxX > maxX { maxX = s.bounds.maxX }
+            if s.bounds.maxY > maxY { maxY = s.bounds.maxY }
+        }
+        return CanvasRect(
+            origin: .init(x: minX, y: minY),
+            size: .init(x: maxX - minX, y: maxY - minY)
+        )
+    }
+
     private func reconcileQuadtree(before: [Stroke], after: [Stroke]) {
         let beforeIDs = Set(before.map(\.id))
         let afterIDs  = Set(after.map(\.id))
