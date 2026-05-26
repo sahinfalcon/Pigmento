@@ -1,6 +1,6 @@
 import Foundation
 
-public final class ScratchpadStore {
+public final class ScratchpadStore: Sendable {
     public let directory: URL
     public let filename: String
 

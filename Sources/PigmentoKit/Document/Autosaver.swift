@@ -23,9 +23,13 @@ public final class Autosaver {
     private func scheduleDebouncedWrite() {
         pendingWorkItem?.cancel()
         let archive = currentArchive()
-        let item = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            try? self.store.writeSync(archive)
+        // Snapshot the store reference and archive value locally so the work item
+        // does NOT capture `self` (which is @MainActor — accessing it from the
+        // background queue trips Swift 6's actor-isolation runtime check and
+        // aborts the process).
+        let storeRef = store
+        let item = DispatchWorkItem {
+            try? storeRef.writeSync(archive)
         }
         pendingWorkItem = item
         writeQueue.asyncAfter(deadline: .now() + debounceInterval, execute: item)
